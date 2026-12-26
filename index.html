@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bản đồ sao: ngôi sao kia tên gì?</title>
+  <meta name="description" content="Giơ điện thoại lên trời để biết mình đang nhìn sao nào. Tìm một ngôi sao, app chỉ bạn quay về đâu. Tiếng Việt, không cần mạng.">
+  <meta property="og:title" content="Bản đồ sao: ngôi sao kia tên gì?">
+  <meta property="og:description" content="Giơ điện thoại lên trời để biết mình đang nhìn sao nào.">
+  <meta property="og:locale" content="vi_VN">
+  <meta name="theme-color" content="#0A1022">
+  <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="BeVietnamPro-Medium.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hero" id="sky">
+    <canvas id="canvas" tabindex="0" role="application" aria-label="Bầu trời 3D nhìn từ Hà Nội. Phím mũi tên để nhìn quanh, cộng và trừ để phóng to, thu nhỏ."></canvas>
+    <canvas id="words" aria-hidden="true"></canvas>
+    <div class="intro" id="intro">
+      <p class="brand"><img src="img/logo-animated.svg" width="56" height="56" alt=""> Bản đồ sao</p>
+      <h1>Ngôi sao kia tên&nbsp;gì?</h1>
+      <p class="lead">Giơ điện thoại lên trời, app cho biết bạn đang nhìn sao nào. Muốn tìm một ngôi sao, app chỉ bạn quay về đâu.</p>
+      <p class="status">Đang hoàn thiện cho Android, chưa phát hành.</p>
+    </div>
+    <div class="view" id="view"></div>
+    <div class="tools" id="tools">
+      <button id="closer" type="button" aria-label="Phóng to">+</button>
+      <button id="wider" type="button" aria-label="Thu nhỏ">−</button>
+      <button id="lines" type="button" aria-pressed="true">Chòm sao</button>
+      <button id="full" type="button" aria-pressed="false">Mở rộng</button>
+    </div>
+    <div class="finder" id="finder">
+      <p class="ask" id="ask">Tìm một ngôi sao rồi bay tới đó</p>
+      <div class="chips" id="chips" role="group" aria-labelledby="ask"></div>
+      <div class="card">
+        <p class="name" id="name">Đang tải bầu trời…</p>
+        <p class="where" id="where"></p>
+        <p class="guide" id="guide" aria-hidden="true"></p>
+        <div class="acts">
+          <button id="fly" class="main" type="button" hidden>Bay tới đó</button>
+          <button id="back" type="button" hidden>Nhìn về Mặt Trời</button>
+          <button id="home" type="button" hidden>Về Trái Đất</button>
+        </div>
+        <p class="hidden" id="spoken" aria-live="polite"></p>
+      </div>
+      <p class="when" id="when"></p>
+    </div>
+    <noscript><p class="noscript">Bầu trời xoay được cần JavaScript. Phần còn lại của trang vẫn đọc được.</p></noscript>
+  </header>
+
+  <main>
+    <section class="later">
+      <div class="words">
+        <h2>Sao chưa mọc thì xem trước</h2>
+        <p>Tìm một ngôi sao còn ở dưới chân trời, app cho biết mấy giờ nó mọc. Bấm "Xem lúc đó" để thấy bầu trời vào giờ ấy và biết nên đứng nhìn về hướng nào.</p>
+        <p>Gõ có dấu hay không dấu đều được: "sao chuc nu", "Vega" hay "Sao Chức Nữ" ra cùng một ngôi sao.</p>
+      </div>
+      <div class="phones">
+        <img src="img/later.webp" width="540" height="1135" loading="lazy" alt="Ảnh chụp app lúc 21:00: Vega, Sao Chức Nữ, dưới chân trời, mọc lúc 05:01, có nút Xem lúc đó.">
+        <img src="img/then.webp" width="540" height="1135" loading="lazy" alt="Ảnh chụp app lúc 05:06 hôm sau: Vega đã mọc ở Đông Bắc, có mũi tên và câu Quay phải 50°, ngẩng lên 5°.">
+      </div>
+    </section>
+
+    <section class="night">
+      <img class="phone" src="img/red.webp" width="540" height="1135" loading="lazy" alt="Ảnh chụp màn Cài đặt của app ở giao diện Đỏ ban đêm.">
+      <div class="words">
+        <h2>Màu đỏ để mắt vẫn quen bóng tối</h2>
+        <p>Mắt cần chừng 20 phút trong tối mới thấy hết sao mờ. Một màn hình trắng làm mất ngay chỗ đó. Giao diện Đỏ ban đêm đổi cả bản đồ lẫn các nút sang đỏ sẫm.</p>
+        <button id="red" type="button" aria-pressed="false">Đổi trang này sang đỏ</button>
+      </div>
+    </section>
+
+    <section class="offline">
+      <h2>Ra chỗ không có sóng vẫn dùng được</h2>
+      <p>Nơi nhiều sao thường là nơi ít sóng. App tự tính mọi vị trí trên máy, và bản hiện tại không xin quyền dùng mạng. Vị trí của bạn không rời khỏi điện thoại. Không muốn cho biết vị trí thì chọn một thành phố.</p>
+      <dl>
+        <div><dt>Dung lượng</dt><dd>3,7&nbsp;MB</dd></div>
+        <div><dt>Chạy trên</dt><dd>Android&nbsp;8 trở lên</dd></div>
+        <div><dt>Ngôn ngữ</dt><dd>Tiếng Việt, English</dd></div>
+      </dl>
+    </section>
+
+    <section class="progress">
+      <h2>App đang đến đâu</h2>
+      <div class="lists">
+        <div>
+          <h3>Đã có</h3>
+          <ul>
+            <li>21 ngôi sao sáng, có cả Sao Bắc Cực</li>
+            <li>Mặt Trời, Mặt Trăng và 5 hành tinh thấy bằng mắt thường</li>
+            <li>Tìm kiếm, mũi tên và câu chỉ hướng</li>
+            <li>Giờ mọc và bầu trời vào giờ đó</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Sẽ làm</h3>
+          <ul>
+            <li>Hàng nghìn ngôi sao và các chòm sao</li>
+            <li>Cung hoàng đạo và sự kiện thiên văn</li>
+            <li>Dự báo thời tiết để biết đêm nào quang mây</li>
+            <li>Bản cho iPhone</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Đừng bao giờ nhìn thẳng vào Mặt Trời, nhất là qua ống nhòm hay kính thiên văn.</p>
+    <p>Bầu trời trên trang này có 119.625 ngôi sao từ <a href="https://codeberg.org/astronexus/hyg">HYG 4.0</a> của David Nash, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.vi">CC BY-SA 4.0</a>, đã rút gọn thành <a href="data/stars.bin" download>stars.bin</a> và <a href="data/names.json" download>names.json</a> cùng giấy phép. App hiện có 21 ngôi sao trong số đó.</p>
+    <p>Đường nối chòm sao: <a href="data/LICENSE-constellation-lines.txt">d3-celestial của Olaf Frohn</a>. Vẽ 3D: <a href="three/LICENSE">Three.js</a>. Chữ: Be Vietnam Pro, <a href="BeVietnamPro-OFL.txt">giấy phép OFL</a>.</p>
+  </footer>
+  <script src="stars.js"></script>
+  <script type="module" src="sky.js"></script>
+</body>
+</html>

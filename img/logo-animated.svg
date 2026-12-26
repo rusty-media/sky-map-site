@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512" role="img" aria-label="Bản đồ sao">
+  <!-- assets/logo.svg that moves, for web pages: the needle looks for north once, then it only sways a little while
+       the stars twinkle. The shapes without any animation are the finished logo, so it is right everywhere. -->
+  <style>
+    .needle { animation: seek 2.6s .3s linear backwards, sway 7s 2.9s ease-in-out infinite; }
+    .star { animation: appear .6s var(--wait) ease-out backwards, twinkle var(--beat) calc(var(--wait) + 1.2s) ease-in-out infinite; }
+    .ground { animation: rise .9s cubic-bezier(.2, .7, .2, 1) backwards; }
+    @keyframes seek {
+      0% { transform: rotate(-150deg) scale(.6); opacity: 0; animation-timing-function: cubic-bezier(.3, 0, .3, 1); }
+      12% { opacity: 1; }
+      38% { transform: rotate(34deg) scale(1); animation-timing-function: ease-in-out; }
+      58% { transform: rotate(-17deg); animation-timing-function: ease-in-out; }
+      75% { transform: rotate(8deg); animation-timing-function: ease-in-out; }
+      89% { transform: rotate(-3deg); animation-timing-function: ease-in-out; }
+      100% { transform: rotate(0); }
+    }
+    @keyframes sway { 0%, 50%, 100% { transform: rotate(0); } 25% { transform: rotate(3deg); } 75% { transform: rotate(-3deg); } }
+    @keyframes appear { from { transform: scale(0); opacity: 0; } }
+    @keyframes twinkle { 50% { transform: scale(.7); opacity: .45; } }
+    @keyframes rise { from { transform: translateY(24px); } }
+    @media (prefers-reduced-motion: reduce) { .needle, .star, .ground { animation: none; } }
+  </style>
+  <linearGradient id="sky" x1="0" y1="18" x2="0" y2="90" gradientUnits="userSpaceOnUse"><stop stop-color="#0A1022"/><stop offset="1" stop-color="#22366B"/></linearGradient>
+  <clipPath id="tile"><rect x="18" y="18" width="72" height="72" rx="16"/></clipPath>
+  <g clip-path="url(#tile)">
+    <path fill="url(#sky)" d="M0,0H108V108H0Z"/>
+    <path class="ground" fill="#050815" d="M0,92.5Q54,60 108,92.5V108H0Z"/>
+    <g fill="#F4F1E8">
+    <g transform="translate(38.5 28.5)"><circle class="star" r="1.2" style="--wait:0.25s;--beat:3.7s"/></g>
+    <g transform="translate(77 34)"><circle class="star" r="1.3" style="--wait:0.45s;--beat:4.6s"/></g>
+    <g transform="translate(32 41)"><circle class="star" r="1.7" style="--wait:0.65s;--beat:5.3s"/></g>
+    <g transform="translate(76.5 62)"><circle class="star" r="1.5" style="--wait:0.85s;--beat:4.1s"/></g>
+    </g>
+    <g transform="translate(54 50.5)"><g class="needle">
+      <path fill="#FFE1A0" d="M0.00,0.00L-3.77,-8.07L10.26,-28.19L8.07,-3.77Z"/>
+      <path fill="#E0A93F" d="M0.00,0.00L8.07,-3.77L10.26,-28.19Z"/>
+      <path fill="#C9D4F5" d="M0.00,0.00L8.07,-3.77L17.48,6.36L3.77,8.07Z"/>
+      <path fill="#7F93CC" d="M0.00,0.00L3.77,8.07L17.48,6.36Z"/>
+      <path fill="#C9D4F5" d="M0.00,0.00L3.77,8.07L-8.21,22.55L-8.07,3.77Z"/>
+      <path fill="#7F93CC" d="M0.00,0.00L-8.07,3.77L-8.21,22.55Z"/>
+      <path fill="#C9D4F5" d="M0.00,0.00L-8.07,3.77L-17.48,-6.36L-3.77,-8.07Z"/>
+      <path fill="#7F93CC" d="M0.00,0.00L-3.77,-8.07L-17.48,-6.36Z"/>
+    </g></g>
+  </g>
+</svg>
