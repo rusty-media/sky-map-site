@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bản đồ sao: ngôi sao kia tên gì?</title>
-  <meta name="description" content="Giơ điện thoại lên trời để biết mình đang nhìn sao nào. Tìm một ngôi sao, app chỉ bạn quay về đâu. Tiếng Việt, không cần mạng.">
+  <meta name="description" content="Giơ điện thoại lên trời để biết tên ngôi sao trước mặt. Tìm chòm sao của mình, xoay Mặt Trăng, bay tới Sao Thổ. Tiếng Việt, không cần mạng.">
   <meta property="og:title" content="Bản đồ sao: ngôi sao kia tên gì?">
-  <meta property="og:description" content="Giơ điện thoại lên trời để biết mình đang nhìn sao nào.">
+  <meta property="og:description" content="Giơ điện thoại lên trời để biết tên ngôi sao trước mặt.">
   <meta property="og:locale" content="vi_VN">
-  <meta name="theme-color" content="#0A1022">
+  <meta name="theme-color" content="#08090C">
   <link rel="icon" href="img/logo.svg" type="image/svg+xml">
   <link rel="preload" href="BeVietnamPro-Medium.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -18,22 +18,20 @@
     <canvas id="canvas" tabindex="0" role="application" aria-label="Bầu trời 3D nhìn từ Hà Nội. Phím mũi tên để nhìn quanh, cộng và trừ để phóng to, thu nhỏ."></canvas>
     <canvas id="words" aria-hidden="true"></canvas>
     <div class="intro" id="intro">
-      <p class="brand"><img src="img/logo-animated.svg" width="56" height="56" alt=""> Bản đồ sao</p>
+      <p class="brand"><img src="img/logo-animated.svg" width="48" height="48" alt=""> Bản đồ sao</p>
       <h1>Ngôi sao kia tên&nbsp;gì?</h1>
-      <p class="lead">Giơ điện thoại lên trời, app cho biết bạn đang nhìn sao nào. Muốn tìm một ngôi sao, app chỉ bạn quay về đâu.</p>
-      <p class="status">Đang hoàn thiện cho Android, chưa phát hành.</p>
+      <p class="lead">Giơ điện thoại lên trời là biết. Muốn tìm chòm sao của mình, app chỉ bạn quay về đâu.</p>
+      <p class="status">Sắp có trên Android</p>
     </div>
     <div class="view" id="view"></div>
     <div class="tools" id="tools">
-      <button id="closer" type="button" aria-label="Phóng to">+</button>
-      <button id="wider" type="button" aria-label="Thu nhỏ">−</button>
-      <button id="lines" type="button" aria-pressed="true">Chòm sao</button>
-      <button id="full" type="button" aria-pressed="false">Mở rộng</button>
+      <button id="full" type="button" aria-label="Xem toàn màn hình" title="Xem toàn màn hình" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
+      <button id="lines" type="button" aria-label="Chòm sao" title="Chòm sao" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 6 7 8-1M11 12l-3 7"/><g class="dots"><circle cx="5" cy="5" r="1.8"/><circle cx="11" cy="12" r="1.8"/><circle cx="19" cy="11" r="1.8"/><circle cx="8" cy="19" r="1.8"/></g></svg></button>
+      <button id="closer" type="button" aria-label="Phóng to" title="Phóng to"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button id="wider" type="button" aria-label="Thu nhỏ" title="Thu nhỏ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
     </div>
     <div class="finder" id="finder">
-      <p class="ask" id="ask">Tìm một ngôi sao rồi bay tới đó</p>
-      <div class="chips" id="chips" role="group" aria-labelledby="ask"></div>
-      <div class="card">
+      <div class="card" id="card">
         <p class="name" id="name">Đang tải bầu trời…</p>
         <p class="where" id="where"></p>
         <p class="guide" id="guide" aria-hidden="true"></p>
@@ -42,76 +40,81 @@
           <button id="back" type="button" hidden>Nhìn về Mặt Trời</button>
           <button id="home" type="button" hidden>Về Trái Đất</button>
         </div>
-        <p class="hidden" id="spoken" aria-live="polite"></p>
       </div>
+      <p class="hidden" id="spoken" aria-live="polite"></p>
+      <p class="ask" id="ask">Bay tới một ngôi sao</p>
+      <div class="chips" id="chips" role="group" aria-labelledby="ask"></div>
       <p class="when" id="when"></p>
     </div>
     <noscript><p class="noscript">Bầu trời xoay được cần JavaScript. Phần còn lại của trang vẫn đọc được.</p></noscript>
   </header>
 
   <main>
-    <section class="later">
-      <div class="words">
-        <h2>Sao chưa mọc thì xem trước</h2>
-        <p>Tìm một ngôi sao còn ở dưới chân trời, app cho biết mấy giờ nó mọc. Bấm "Xem lúc đó" để thấy bầu trời vào giờ ấy và biết nên đứng nhìn về hướng nào.</p>
-        <p>Gõ có dấu hay không dấu đều được: "sao chuc nu", "Vega" hay "Sao Chức Nữ" ra cùng một ngôi sao.</p>
-      </div>
-      <div class="phones">
-        <img src="img/later.webp" width="540" height="1135" loading="lazy" alt="Ảnh chụp app lúc 21:00: Vega, Sao Chức Nữ, dưới chân trời, mọc lúc 05:01, có nút Xem lúc đó.">
-        <img src="img/then.webp" width="540" height="1135" loading="lazy" alt="Ảnh chụp app lúc 05:06 hôm sau: Vega đã mọc ở Đông Bắc, có mũi tên và câu Quay phải 50°, ngẩng lên 5°.">
-      </div>
+    <section class="maps">
+      <h2>Ba bản đồ trong một app</h2>
+      <article>
+        <div class="phone"><div class="screen"><picture><source srcset="img/sky.webp" media="(prefers-reduced-motion: reduce)"><img class="film" src="img/sky-moving.webp" data-still="img/sky.webp" width="480" height="1040" loading="lazy" alt="Trong app: đi theo mũi tên tới chòm Song Tử, hình hai anh em sinh đôi hiện ra."></picture></div></div>
+        <div class="words">
+          <h3>Bầu trời</h3>
+          <p>Chọn chòm sao của bạn một lần. Mũi tên và câu "Quay phải 65°" dẫn tới tận nơi, rồi hình của nó hiện ra giữa các ngôi sao.</p>
+        </div>
+      </article>
+      <article>
+        <div class="phone"><div class="screen"><picture><source srcset="img/moon.webp" media="(prefers-reduced-motion: reduce)"><img class="film" src="img/moon-moving.webp" data-still="img/moon.webp" width="480" height="1040" loading="lazy" alt="Trong app: xoay Mặt Trăng, có tên các biển và nơi tàu Apollo đáp."></picture></div></div>
+        <div class="words">
+          <h3>Mặt Trăng</h3>
+          <p>Xoay được cả mặt sau, sáng tối đúng như đêm nay. Có tên các biển, các hố lớn và sáu nơi tàu Apollo đã đáp.</p>
+        </div>
+      </article>
+      <article>
+        <div class="phone"><div class="screen"><picture><source srcset="img/space.webp" media="(prefers-reduced-motion: reduce)"><img class="film" src="img/space-moving.webp" data-still="img/space.webp" width="480" height="1040" loading="lazy" alt="Trong app: từ toàn cảnh Hệ Mặt Trời bay tới Sao Thổ và vành đai của nó."></picture></div></div>
+        <div class="words">
+          <h3>Hệ Mặt Trời</h3>
+          <p>Các hành tinh ở đúng hướng của hôm nay. Chạm vào Sao Thổ để bay tới, hoặc tua thời gian để xem chúng quay.</p>
+        </div>
+      </article>
+      <button class="motion" id="motion" type="button" hidden>Dừng ảnh động</button>
     </section>
 
-    <section class="night">
-      <img class="phone" src="img/red.webp" width="540" height="1135" loading="lazy" alt="Ảnh chụp màn Cài đặt của app ở giao diện Đỏ ban đêm.">
+    <section class="pair">
+      <div class="words">
+        <h2>Đêm nay có gì đáng xem?</h2>
+        <p>Trời tối hẳn lúc mấy giờ, trăng mọc khi nào, đêm nào có mưa sao băng hay nguyệt thực. Lịch tính sẵn cho cả năm, đúng với nơi bạn đứng.</p>
+        <p>Chòm sao nào trái mùa thì ẩn đi. Giữa tháng 5 ở Hà Nội không thấy được Lạp Hộ, nên app không vẽ Lạp Hộ.</p>
+      </div>
+      <div class="phone turned"><div class="screen"><img src="img/tonight.webp" width="540" height="1170" loading="lazy" alt="Màn Đêm nay của app: giờ Mặt Trời lặn, giờ trời tối hẳn, giờ trăng mọc và số đêm quang mây theo tháng."></div></div>
+    </section>
+
+    <section class="pair flip">
+      <div class="phone turned"><div class="screen"><img src="img/red.webp" width="540" height="1170" loading="lazy" alt="Bầu trời của app ở giao diện Đỏ ban đêm, có hình chòm Đại Khuyển."></div></div>
       <div class="words">
         <h2>Màu đỏ để mắt vẫn quen bóng tối</h2>
-        <p>Mắt cần chừng 20 phút trong tối mới thấy hết sao mờ. Một màn hình trắng làm mất ngay chỗ đó. Giao diện Đỏ ban đêm đổi cả bản đồ lẫn các nút sang đỏ sẫm.</p>
+        <p>Mắt cần chừng 20 phút trong tối mới thấy hết sao mờ, và một màn hình trắng làm mất ngay chỗ đó. Đỏ ban đêm đổi cả bản đồ lẫn các nút sang đỏ sẫm.</p>
         <button id="red" type="button" aria-pressed="false">Đổi trang này sang đỏ</button>
       </div>
     </section>
 
     <section class="offline">
       <h2>Ra chỗ không có sóng vẫn dùng được</h2>
-      <p>Nơi nhiều sao thường là nơi ít sóng. App tự tính mọi vị trí trên máy, và bản hiện tại không xin quyền dùng mạng. Vị trí của bạn không rời khỏi điện thoại. Không muốn cho biết vị trí thì chọn một thành phố.</p>
+      <p>Nơi nhiều sao thường là nơi ít sóng, nên app tự tính mọi thứ trên máy. Chỉ dự báo mây cần mạng. Khi bạn bật nó, app gửi vị trí gần đúng tới Open-Meteo; không bật thì vị trí không rời khỏi điện thoại.</p>
       <dl>
-        <div><dt>Dung lượng</dt><dd>3,7&nbsp;MB</dd></div>
-        <div><dt>Chạy trên</dt><dd>Android&nbsp;8 trở lên</dd></div>
+        <div><dt>Ngôi sao</dt><dd>5.045</dd></div>
+        <div><dt>Chòm sao có hình</dt><dd>88</dd></div>
+        <div><dt>Dung lượng</dt><dd>8,2&nbsp;MB</dd></div>
         <div><dt>Ngôn ngữ</dt><dd>Tiếng Việt, English</dd></div>
+        <div><dt>Android 8 trở lên</dt><dd>Sắp phát hành</dd></div>
+        <div><dt>iPhone</dt><dd>Đang làm</dd></div>
       </dl>
-    </section>
-
-    <section class="progress">
-      <h2>App đang đến đâu</h2>
-      <div class="lists">
-        <div>
-          <h3>Đã có</h3>
-          <ul>
-            <li>21 ngôi sao sáng, có cả Sao Bắc Cực</li>
-            <li>Mặt Trời, Mặt Trăng và 5 hành tinh thấy bằng mắt thường</li>
-            <li>Tìm kiếm, mũi tên và câu chỉ hướng</li>
-            <li>Giờ mọc và bầu trời vào giờ đó</li>
-          </ul>
-        </div>
-        <div>
-          <h3>Sẽ làm</h3>
-          <ul>
-            <li>Hàng nghìn ngôi sao và các chòm sao</li>
-            <li>Cung hoàng đạo và sự kiện thiên văn</li>
-            <li>Dự báo thời tiết để biết đêm nào quang mây</li>
-            <li>Bản cho iPhone</li>
-          </ul>
-        </div>
-      </div>
     </section>
   </main>
 
   <footer>
     <p>Đừng bao giờ nhìn thẳng vào Mặt Trời, nhất là qua ống nhòm hay kính thiên văn.</p>
-    <p>Bầu trời trên trang này có 119.625 ngôi sao từ <a href="https://codeberg.org/astronexus/hyg">HYG 4.0</a> của David Nash, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.vi">CC BY-SA 4.0</a>, đã rút gọn thành <a href="data/stars.bin" download>stars.bin</a> và <a href="data/names.json" download>names.json</a> cùng giấy phép. App hiện có 21 ngôi sao trong số đó.</p>
-    <p>Đường nối chòm sao: <a href="data/LICENSE-constellation-lines.txt">d3-celestial của Olaf Frohn</a>. Vẽ 3D: <a href="three/LICENSE">Three.js</a>. Chữ: Be Vietnam Pro, <a href="BeVietnamPro-OFL.txt">giấy phép OFL</a>.</p>
+    <p>Bầu trời trên trang này có 119.625 ngôi sao từ <a href="https://codeberg.org/astronexus/hyg">HYG 4.0</a> của David Nash, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.vi">CC BY-SA 4.0</a>, đã rút gọn thành <a href="data/stars.bin" download>stars.bin</a> và <a href="data/names.json" download>names.json</a> cùng giấy phép.</p>
+    <p>Đường nối chòm sao: <a href="data/LICENSE-constellation-lines.txt">d3-celestial của Olaf Frohn</a>. Hình chòm sao: tự vẽ cho app. Vẽ 3D: <a href="three/LICENSE">Three.js</a>. Chữ: Be Vietnam Pro, <a href="BeVietnamPro-OFL.txt">giấy phép OFL</a>.</p>
   </footer>
   <script src="stars.js"></script>
+  <script src="page.js"></script>
   <script type="module" src="sky.js"></script>
 </body>
 </html>

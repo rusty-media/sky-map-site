@@ -8,16 +8,7 @@ const ZONE = 7 * 3600000; // Vietnam has no summer time.
 const [WIDE, NARROW] = [58, 3]; // degrees from top to bottom
 const LIGHT_YEARS = 3.26156; // in a parsec
 const FLIGHT_MS = 8000;
-
-const CONSTELLATIONS = {
-  And: "Tiên Nữ", Aqr: "Bảo Bình", Aql: "Thiên Ưng", Ari: "Bạch Dương", Aur: "Ngự Phu", Boo: "Mục Phu", Cnc: "Cự Giải",
-  CMa: "Đại Khuyển", CMi: "Tiểu Khuyển", Cap: "Ma Kết", Car: "Thuyền Để", Cas: "Tiên Hậu", Cen: "Bán Nhân Mã", Cep: "Tiên Vương",
-  Cet: "Kình Ngư", CrB: "Bắc Miện", Crv: "Ô Nha", Cru: "Nam Thập Tự", Cyg: "Thiên Nga", Del: "Hải Đồn", Dra: "Thiên Long",
-  Eri: "Ba Giang", Gem: "Song Tử", Gru: "Thiên Hạc", Her: "Vũ Tiên", Hya: "Trường Xà", Leo: "Sư Tử", Lep: "Thiên Thố",
-  Lib: "Thiên Bình", Lyr: "Thiên Cầm", Oph: "Xà Phu", Ori: "Lạp Hộ", Peg: "Phi Mã", Per: "Anh Tiên", Psc: "Song Ngư",
-  PsA: "Nam Ngư", Pup: "Thuyền Vĩ", Sgr: "Nhân Mã", Sco: "Thiên Yết", Ser: "Cự Xà", Tau: "Kim Ngưu", Tri: "Tam Giác",
-  UMa: "Đại Hùng", UMi: "Tiểu Hùng", Vel: "Thuyền Phàm", Vir: "Xử Nữ",
-};
+const FADE_MS = 260;
 
 const $ = (id) => document.getElementById(id);
 const hero = $("sky");
@@ -53,6 +44,19 @@ function toneOf(index) {
   return c.map((v) => clamp(grey + (v - grey) * 1.9, 0, 1) ** 1.35);
 }
 
+/** The figures as crates/sky-render/build/figures.rs writes them: lines, and triangles for the inside. */
+function unpack(buffer, count, turned) {
+  const words = new Int16Array(buffer);
+  let at = 0;
+  const point = () => turned(words[at++] / 32767, words[at++] / 32767, words[at++] / 32767);
+  const many = (n, make) => Array.from({ length: n }, make);
+  return many(count, () => {
+    const [lines, corners] = [words[at++], words[at++]];
+    const sizes = many(lines, () => words[at++]);
+    return { outline: sizes.map((n) => many(n, point)), inside: many(corners, point) };
+  });
+}
+
 async function load(name, how) {
   const answer = await fetch(`data/${name}`);
   if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
@@ -64,7 +68,9 @@ async function begin() {
   const renderer = new THREE.WebGLRenderer({ canvas: glass, antialias: false, powerPreference: "low-power" });
   renderer.autoClear = false;
   const pen = $("words").getContext("2d");
-  const [bytes, names] = await Promise.all([load("stars.bin", "arrayBuffer"), load("names.json", "json")]);
+  const [bytes, names, table, drawn] = await Promise.all([
+    load("stars.bin", "arrayBuffer"), load("names.json", "json"), load("constellations.json", "json"), load("figures.bin", "arrayBuffer"),
+  ]);
 
   // At night it is the sky of this moment, by day that of the coming evening.
   const now = Date.now();
@@ -144,15 +150,24 @@ async function begin() {
     uLimit: { value: 7 }, uDots: { value: 1 }, uHidden: { value: -1 }, uSun: { value: SUN }, uSunShown: { value: 0 },
   }, light, 2);
 
-  const ends = Object.values(names.constellations).flat().flatMap((row) => row.slice(1).flatMap((star, k) => [row[k], star]));
+  // As in the app: the lines of the main ones are always there, the figure only of the one in the middle.
+  const main = new Set(table.filter((row) => row[2]).map(([id]) => id));
+  const pairs = (rows) => rows.flatMap((row) => row.slice(1).flatMap((star, k) => [row[k], star]));
+  const ends = Object.entries(names.constellations).filter(([id]) => main.has(id)).flatMap(([, rows]) => pairs(rows));
   const lineShape = new THREE.BufferGeometry();
   lineShape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(ends.flatMap((i) => [...place.subarray(i * 3, i * 3 + 3)])), 3));
   lineShape.setAttribute("dist", new THREE.BufferAttribute(new Float32Array(ends.map((i) => dist[i] || 1000)), 1));
   const lines = add(THREE.LineSegments, lineShape, shaders.lines, { uAlpha: { value: 0.3 } }, light, 1);
-  const figures = Object.entries(names.constellations).filter(([id]) => CONSTELLATIONS[id]).map(([id, rows]) => {
-    const all = [...new Set(rows.flat())];
-    return { name: CONSTELLATIONS[id], at: [0, 1, 2].map((k) => all.reduce((s, i) => s + place[i * 3 + k], 0) / all.length) };
+  const shapes = unpack(drawn, table.length, turned);
+  const figures = table.map(([id, name, always], k) => {
+    const rows = names.constellations[id] || [];
+    const point = (i) => [...place.subarray(i * 3, i * 3 + 3)];
+    const all = [...new Set(rows.flat())].map(point);
+    const sum = [0, 1, 2].map((axis) => all.reduce((total, v) => total + v[axis], 0));
+    return { name, always, all, at: sum.map((v) => v / (length(sum) || 1)), lines: pairs(rows).map(point), ...shapes[k] };
   });
+  let focus = null; // the constellation in the middle
+  let since = -1e9;
 
   add(THREE.Mesh, around, shaders.ground, {}, { side: THREE.BackSide }, 4);
   const near = add(THREE.Mesh, new THREE.PlaneGeometry(1, 1), shaders.sun, { uTone: { value: new THREE.Vector3() }, uTime: { value: 0 }, uAlpha: { value: 0 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, 3);
@@ -165,7 +180,6 @@ async function begin() {
   let target = null;
   let host = null; // the star one is at or flies to
   let withLines = true;
-  let first = null; // what the card offers before one has chosen
   let motion = null; // called for each picture until it returns false
   let box, middle, words, panel, tools, colours;
 
@@ -174,10 +188,12 @@ async function begin() {
   /** The size of a star that one flies to: like the true one, but thousands of times larger, or it stayed a dot. */
   const radius = (star) => 4e-5 * clamp(10 ** ((4.85 - (star.mag - 5 * Math.log10(star.far / 10))) * 0.1), 0.6, 4);
 
-  // Begins where most of the bright stars are.
-  const bright = named.filter((s) => s.i < 45).map((s) => ({ ...s, ...direct(s) })).filter((s) => s.alt > 12 && s.alt < 62);
-  const seen = (az) => bright.reduce((sum, s) => sum + (Math.abs(wrap(s.az - az)) < 28 ? 3 - s.mag : 0), 0);
-  for (let az = 0; az < 360; az += 4) if (seen(az) > seen(view.az)) view.az = az;
+  // Begins at a constellation that people know and that is well placed now.
+  const KNOWN = ["Ori", "Sco", "Leo", "Cyg", "Sgr", "Tau", "UMa", "Gem", "Boo", "Peg", "Cen", "Cas", "Aql", "Vir"];
+  const heights = KNOWN.map((id) => angles(figures[table.findIndex((row) => row[0] === id)].at));
+  const opening = heights.find(({ alt }) => alt > 28 && alt < 58) || heights.reduce((a, b) => (a.alt > b.alt ? a : b));
+  view.az = opening.az;
+  view.alt = clamp(opening.alt - 4, 31, 54);
 
   function measure() {
     const all = hero.getBoundingClientRect();
@@ -214,7 +230,7 @@ async function begin() {
     asked = 0;
     if (motion && !motion(at)) motion = null;
     draw(at);
-    if (motion || (mode === "star" && !still.matches)) ask();
+    if (motion || (mode === "star" && !still.matches) || at - since < FADE_MS) ask();
   }
 
   function draw(at) {
@@ -248,7 +264,7 @@ async function begin() {
     near.visible = shown > 0;
     dots.material.uniforms.uHidden.value = shown > 0.6 ? host.i : -1;
     renderer.render(scene, camera);
-    write();
+    write(at);
   }
 
   /** Where a direction is on the page, or null if it is not in front. */
@@ -274,8 +290,82 @@ async function begin() {
   const buried = (rel) => mode === "earth" && angles(rel).alt < 1.5;
   const known = () => (length(cam) > 0.02 ? [...named, sun] : named);
 
-  function write() {
+  /** The constellation one looks at. It stays until another one is clearly nearer. */
+  function pointed() {
+    if (!withLines || mode !== "earth" || fov < 14) return null;
+    const front = vector(view);
+    const far = (v) => Math.acos(clamp(v[0] * front[0] + v[1] * front[1] + v[2] * front[2], -1, 1)) / RAD;
+    let [best, least] = [null, 17];
+    for (const f of figures) {
+      if (!f.all.length || buried(f.at)) continue;
+      const off = 0.5 * far(f.at) + 0.5 * Math.min(...f.all.map(far)) + (f.always ? 0 : 6) - (f === focus ? 2 : 0);
+      if (off < least) [best, least] = [f, off];
+    }
+    return best;
+  }
+
+  /** Its figure, only above the hills. */
+  function paint(f, alpha) {
+    const [s, c] = [Math.sin(view.az * RAD), Math.cos(view.az * RAD)];
+    const [high, flat] = [Math.sin(view.alt * RAD), Math.cos(view.alt * RAD)];
+    const k = box.h / 2 / Math.tan((fov / 2) * RAD);
+    const to = ([x, y, z]) => {
+      const level = x * s - z * c;
+      const ahead = flat * level + high * y;
+      return ahead < 0.1 ? null : [middle.x + ((x * c + z * s) * k) / ahead, middle.y - ((flat * y - high * level) * k) / ahead];
+    };
+    const trace = (points, begins) => points.forEach((v, i) => {
+      const p = to(v);
+      if (p) pen[begins(i) ? "moveTo" : "lineTo"](...p);
+    });
+    const red = shared.uRed.value;
+    pen.save();
+    pen.beginPath();
+    pen.moveTo(-9999, -9999);
+    for (let x = -76; x <= 76; x += 4) {
+      const p = to(vector({ az: view.az + x, alt: 3 }));
+      if (p) pen.lineTo(...p);
+    }
+    pen.lineTo(9999, -9999);
+    pen.clip();
+    pen.globalAlpha = alpha;
+    pen.lineJoin = pen.lineCap = "round";
+    pen.beginPath();
+    trace(f.inside, (i) => i % 3 === 0);
+    pen.fillStyle = red ? "rgba(120, 12, 6, .3)" : "rgba(48, 84, 190, .3)";
+    pen.fill();
+    pen.beginPath();
+    for (const line of f.outline) trace(line, (i) => i === 0);
+    pen.strokeStyle = red ? "rgba(255, 90, 74, .16)" : "rgba(90, 140, 255, .18)";
+    pen.lineWidth = 6;
+    pen.stroke();
+    pen.strokeStyle = red ? "#a8352b" : "#5f8ff5";
+    pen.lineWidth = 1.6;
+    pen.stroke();
+    pen.beginPath();
+    trace(f.lines, (i) => i % 2 === 0);
+    pen.strokeStyle = red ? "#ff5a4a" : "#b9d0ff";
+    pen.stroke();
+    pen.restore();
+  }
+
+  function write(at) {
     pen.clearRect(0, 0, box.w, box.h);
+    const next = pointed();
+    if (next !== focus) [focus, since] = [next, at];
+    if (focus) paint(focus, still.matches ? 1 : clamp((at - since) / FADE_MS, 0, 1));
+    // On a narrow screen the words are above: there the figure fades, so that one can read them.
+    if (focus && words.w > 0 && words.y + words.h <= box.free.y + 1) {
+      const end = words.y + words.h + 20;
+      const fade = pen.createLinearGradient(0, end - 90, 0, end);
+      fade.addColorStop(0, "rgba(0, 0, 0, .9)");
+      fade.addColorStop(1, "rgba(0, 0, 0, 0)");
+      pen.save();
+      pen.globalCompositeOperation = "destination-out";
+      pen.fillStyle = fade;
+      pen.fillRect(0, 0, box.w, end);
+      pen.restore();
+    }
     const taken = [];
     const free = (x, y, w) => {
       const r = [x, y - 14, x + w, y + 6];
@@ -288,7 +378,7 @@ async function begin() {
       taken.push([open.x, 0, open.x + open.w, open.y + 66]);
       for (let i = 0; i < 8; i++) {
         const p = spot(vector({ az: i * 45, alt: 0 }));
-        if (p && !underWords(...p)) label(DIRECTIONS[i], p[0], p[1] + 30, 14, colours.gold);
+        if (p && !underWords(...p)) label(DIRECTIONS[i], p[0], p[1] + 30, 14, shared.uRed.value ? colours.quiet : "#8fd6a4");
       }
     }
     const faintest = mode === "flight" ? 1.2 : 2.1 + 5.5 * Math.log10(WIDE / fov);
@@ -311,12 +401,12 @@ async function begin() {
     }
     if (withLines && length(cam) < 1.5 && fov > 14) {
       pen.globalAlpha = 0.85;
-      for (const f of figures) {
+      for (const f of figures.filter((f) => f.always || f === focus).sort((a, b) => (b === focus) - (a === focus))) {
         const p = !buried(f.at) && spot(f.at);
         if (!p || p[0] < 40 || p[0] > box.w - 40 || p[1] < 20 || p[1] > box.h || underWords(...p)) continue;
         pen.font = `500 13px "Be Vietnam Pro", system-ui, sans-serif`;
         const w = pen.measureText(f.name).width;
-        if (free(p[0] - w / 2, p[1], w)) label(f.name, p[0], p[1], 13, shared.uRed.value ? colours.quiet : "#8fa3d6");
+        if (free(p[0] - w / 2, p[1], w)) label(f.name, p[0], p[1], 13, f === focus ? colours.text : shared.uRed.value ? colours.quiet : "#8296c8");
       }
       pen.globalAlpha = 1;
     }
@@ -354,10 +444,9 @@ async function begin() {
   function ruler() {
     const { free } = box;
     const y = free.y + 34;
-    // Beside the buttons, where these are at the top.
-    const wide = Math.min(free.w / 2, hero.classList.contains("exploring") && box.w > 820 ? free.w / 2 - 370 : 330);
+    const wide = Math.min(free.w / 2, 330);
     const each = wide / 45;
-    label(`${directionOf(view.az)} ${Math.round(view.az) % 360}°`, middle.x, y - 14, 17, colours.gold);
+    label(`${directionOf(view.az)} ${Math.round(view.az) % 360}°`, middle.x, y - 14, 19, colours.text);
     pen.strokeStyle = colours.quiet;
     pen.lineWidth = 1;
     pen.beginPath();
@@ -369,10 +458,10 @@ async function begin() {
       pen.moveTo(x, y);
       pen.lineTo(x, y + (deg % 15 ? 5 : 10));
       if (deg % 15 || Math.abs(x - middle.x) > wide - 26) continue;
-      label(deg % 45 ? String(deg) : DIRECTIONS[deg / 45], x, y + 28, 13, deg % 45 ? colours.quiet : colours.gold);
+      label(deg % 45 ? String(deg) : DIRECTIONS[deg / 45], x, y + 28, 13, deg % 45 ? colours.quiet : colours.text);
     }
     pen.stroke();
-    pen.fillStyle = colours.gold;
+    pen.fillStyle = colours.text;
     pen.fillRect(middle.x - 1.5, y - 2, 3, 14);
   }
 
@@ -386,8 +475,8 @@ async function begin() {
       say("where", `Cách Trái Đất ${years(away)}`);
       say("guide", `Còn ${years(length(minus(host.at, cam)))}`);
     } else if (!target) {
-      say("name", mode === "earth" ? "Bấm vào một ngôi sao" : host.full);
-      say("where", mode === "earth" ? "Kéo để nhìn quanh, phóng to để thấy thêm sao mờ." : `Cách Trái Đất ${years(away)}`);
+      say("name", mode === "earth" ? "" : host.full);
+      say("where", mode === "earth" ? "" : `Cách Trái Đất ${years(away)}`);
       say("guide", "");
     } else if (target === host) {
       say("name", target.full);
@@ -403,9 +492,8 @@ async function begin() {
         ? (magnitude(sun) < 6 ? "Từ đây Mặt Trời chỉ là một chấm sáng." : "Từ đây mắt thường không còn thấy Mặt Trời.")
         : guide(view, to));
     }
-    const goal = target || (mode === "earth" && first);
-    $("fly").hidden = mode === "flight" || !goal || goal === host || goal === sun || !goal.far;
-    $("fly").textContent = target ? "Bay tới đó" : `Bay thử tới ${first.short}`;
+    $("card").hidden = !$("name").textContent;
+    $("fly").hidden = mode === "flight" || !target || target === host || target === sun || !target.far;
     $("back").hidden = mode !== "star" || target === sun;
     $("home").hidden = mode !== "star";
     $("when").textContent = mode === "earth" ? clock : "Màu sao theo số đo. Bề mặt sao và Dải Ngân Hà là hình minh hoạ.";
@@ -517,7 +605,8 @@ async function begin() {
     if (hero.classList.contains("exploring") === on) return;
     hero.classList.toggle("exploring", on);
     document.body.classList.toggle("held", on);
-    $("full").textContent = on ? "Thu nhỏ" : "Mở rộng";
+    $("full").title = on ? "Về trang" : "Xem toàn màn hình";
+    $("full").setAttribute("aria-label", $("full").title);
     $("full").setAttribute("aria-pressed", String(on));
     if (!on) scrollTo(0, 0);
     measure();
@@ -608,7 +697,7 @@ async function begin() {
     $("lines").setAttribute("aria-pressed", String(withLines));
     ask();
   });
-  $("fly").addEventListener("click", () => fly(target || first));
+  $("fly").addEventListener("click", () => fly(target));
   $("home").addEventListener("click", () => fly(sun));
   $("back").addEventListener("click", () => find(sun));
 
@@ -616,7 +705,6 @@ async function begin() {
   const wanted = ["Sirius", "Betelgeuse", "Vega", "Altair", "Antares", "Rigel", "Deneb", "Arcturus", "Aldebaran"];
   const rank = (s) => { const k = wanted.indexOf(s.name); return k < 0 ? 50 + s.i : k; };
   const offered = [...above.sort((a, b) => rank(a) - rank(b)).slice(0, 4), named.find((s) => s.name === "Polaris")];
-  first = offered[1];
   for (const star of offered) {
     const button = document.createElement("button");
     button.type = "button";
@@ -627,21 +715,15 @@ async function begin() {
   }
 
   document.addEventListener("themechange", measure);
-  new ResizeObserver(measure).observe(hero);
+  // The card takes room from the free part of the sky.
+  const sizes = new ResizeObserver(measure);
+  for (const part of [hero, $("view")]) sizes.observe(part);
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; ask(); }).observe(hero);
   document.fonts.ready.then(measure);
   hero.classList.add("ready");
   measure();
   tell();
 }
-
-$("red").addEventListener("click", () => {
-  const red = document.documentElement.toggleAttribute("data-red");
-  $("red").setAttribute("aria-pressed", String(red));
-  $("red").textContent = red ? "Trả lại màu cũ" : "Đổi trang này sang đỏ";
-  document.querySelector('meta[name="theme-color"]').content = red ? "#000000" : "#0A1022";
-  document.dispatchEvent(new Event("themechange"));
-});
 
 begin().catch((e) => {
   console.error(e);

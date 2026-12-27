@@ -92,7 +92,7 @@ void main() {
   vec2 at = vec2(atan(g.y, g.x) / 6.2831853 + .5, asin(clamp(g.z, -1., 1.)) / 3.1415927 + .5);
   float up = clamp(dir.y, 0., 1.);
   vec3 c = vec3(.006, .009, .02) + textureLod(uGalaxy, at, 0.).rgb * uMilky * mix(1., smoothstep(-.02, .32, dir.y) * .85, uEarth);
-  vec3 air = mix(vec3(.125, .2, .40), vec3(.018, .035, .085), pow(up, .42)) + vec3(.10, .07, .035) * exp(-up * 14.);
+  vec3 air = mix(vec3(.055, .105, .235), vec3(.008, .015, .042), pow(up, .42)) + vec3(.045, .034, .02) * exp(-up * 14.);
   c += air * uEarth;
   gl_FragColor = vec4(tint(c) + (hash(vec3(gl_FragCoord.xy, 1.)) - .5) / 160., 1.);
 }`,
@@ -108,7 +108,7 @@ void main() {
   float hills = fbm(vec3(flat_ * 2.6 + 20., 1.)) * .085 - .012 + fbm(vec3(flat_ * 46. + 90., 4.)) * .012;
   float edge = asin(clamp(dir.y, -1., 1.)) - hills;
   float alpha = smoothstep(.0012, -.0012, edge) * uEarth;
-  vec3 c = mix(vec3(.018, .029, .078), vec3(.012, .018, .042), smoothstep(0., -.3, edge));
+  vec3 c = mix(vec3(.022, .028, .050), vec3(.0314, .0353, .0471), smoothstep(0., -.3, edge));
   gl_FragColor = vec4(tint(c), alpha);
 }`,
 };
