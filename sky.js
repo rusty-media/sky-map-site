@@ -5,7 +5,7 @@ import * as shaders from "./shaders.js";
 const LAT = 21.03;
 const LON = 105.85;
 const ZONE = 7 * 3600000; // Vietnam has no summer time.
-const [WIDE, NARROW] = [58, 3]; // degrees from top to bottom
+const [WIDE, WIDEST, NARROW] = [58, 88, 3]; // degrees from top to bottom; the figures of the East need the widest
 const LIGHT_YEARS = 3.26156; // in a parsec
 const FLIGHT_MS = 8000;
 const FADE_MS = 260;
@@ -44,17 +44,22 @@ function toneOf(index) {
   return c.map((v) => clamp(grey + (v - grey) * 1.9, 0, 1) ** 1.35);
 }
 
-/** The figures as crates/sky-render/build/figures.rs writes them: lines, and triangles for the inside. */
-function unpack(buffer, count, turned) {
-  const words = new Int16Array(buffer);
-  let at = 0;
-  const point = () => turned(words[at++] / 32767, words[at++] / 32767, words[at++] / 32767);
-  const many = (n, make) => Array.from({ length: n }, make);
-  return many(count, () => {
-    const [lines, corners] = [words[at++], words[at++]];
-    const sizes = many(lines, () => words[at++]);
-    return { outline: sizes.map((n) => many(n, point)), inside: many(corners, point) };
-  });
+/** Where a picture lies in the sky, in pieces, as crates/sky-render/src/pictures.rs has it. See scripts/pack-figures.py. */
+function spread([x, y, z, left, top, size, ...box], turned) {
+  const flat = Math.hypot(x, y);
+  const [east, north] = [[-y / flat, x / flat, 0], [(-z * x) / flat, (-z * y) / flat, flat]];
+  const sky = (across, down) => {
+    const [a, b] = [-(left + (across / 100) * size), -(top + (down / 100) * size)];
+    const square = a * a + b * b;
+    return turned(...[x, y, z].map((c, i) => (c * (1 - square) + 2 * (east[i] * a + north[i] * b)) / (1 + square)));
+  };
+  const sheet = new THREE.PlaneGeometry(1, 1, 16, 16);
+  const { position, uv } = sheet.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const [u, v] = [uv.getX(i), 1 - uv.getY(i)];
+    position.setXYZ(i, ...sky(box[0] + (box[2] - box[0]) * u, box[1] + (box[3] - box[1]) * v));
+  }
+  return sheet;
 }
 
 async function load(name, how) {
@@ -68,8 +73,8 @@ async function begin() {
   const renderer = new THREE.WebGLRenderer({ canvas: glass, antialias: false, powerPreference: "low-power" });
   renderer.autoClear = false;
   const pen = $("words").getContext("2d");
-  const [bytes, names, table, drawn] = await Promise.all([
-    load("stars.bin", "arrayBuffer"), load("names.json", "json"), load("constellations.json", "json"), load("figures.bin", "arrayBuffer"),
+  const [bytes, names, table, art] = await Promise.all([
+    load("stars.bin", "arrayBuffer"), load("names.json", "json"), load("constellations.json", "json"), load("figures.json", "json"),
   ]);
 
   // At night it is the sky of this moment, by day that of the coming evening.
@@ -158,16 +163,46 @@ async function begin() {
   lineShape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(ends.flatMap((i) => [...place.subarray(i * 3, i * 3 + 3)])), 3));
   lineShape.setAttribute("dist", new THREE.BufferAttribute(new Float32Array(ends.map((i) => dist[i] || 1000)), 1));
   const lines = add(THREE.LineSegments, lineShape, shaders.lines, { uAlpha: { value: 0.3 } }, light, 1);
-  const shapes = unpack(drawn, table.length, turned);
-  const figures = table.map(([id, name, always], k) => {
+  const figures = table.map(([id, name, always]) => {
     const rows = names.constellations[id] || [];
     const point = (i) => [...place.subarray(i * 3, i * 3 + 3)];
     const all = [...new Set(rows.flat())].map(point);
     const sum = [0, 1, 2].map((axis) => all.reduce((total, v) => total + v[axis], 0));
-    return { name, always, all, at: sum.map((v) => v / (length(sum) || 1)), lines: pairs(rows).map(point), ...shapes[k] };
+    const figure = art.eastern[art.shared[id]];
+    const eastern = figure && { key: `asia/${art.shared[id]}`, name: figure.name, lines: pairs(figure.lines).map((v) => turned(...v)) };
+    return { greek: { key: `greek/${id}`, name, lines: pairs(rows).map(point) }, eastern, always, all, at: sum.map((v) => v / (length(sum) || 1)) };
   });
   let focus = null; // the constellation in the middle
   let since = -1e9;
+  let eastern = false; // whose figures are shown
+  const drawn = (f) => (eastern && f.eastern) || f.greek;
+
+  // Each picture comes when one first looks at it, and lies under the stars.
+  const loader = new THREE.TextureLoader();
+  const pictures = new Map();
+  const room = { value: new THREE.Vector4() };
+  function pictureOf(key) {
+    if (pictures.has(key)) return pictures.get(key);
+    const texture = loader.load(`figures/${key}.webp`, () => { mesh.came = performance.now(); ask(); });
+    texture.anisotropy = 4;
+    texture.premultiplyAlpha = true;
+    const mesh = add(THREE.Mesh, spread(art.pictures[key], turned), shaders.picture, { uPicture: { value: texture }, uAlpha: { value: 0 }, uRoom: room }, {
+      side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    }, 0.5);
+    mesh.visible = false;
+    // Only the last few stay with the chip.
+    const old = pictures.size > 7 && [...pictures].find(([, { visible }]) => !visible);
+    if (old) {
+      const [name, { geometry, material }] = old;
+      scene.remove(old[1]);
+      geometry.dispose();
+      material.uniforms.uPicture.value.dispose();
+      material.dispose();
+      pictures.delete(name);
+    }
+    pictures.set(key, mesh);
+    return mesh;
+  }
 
   add(THREE.Mesh, around, shaders.ground, {}, { side: THREE.BackSide }, 4);
   const near = add(THREE.Mesh, new THREE.PlaneGeometry(1, 1), shaders.sun, { uTone: { value: new THREE.Vector3() }, uTime: { value: 0 }, uAlpha: { value: 0 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, 3);
@@ -181,7 +216,7 @@ async function begin() {
   let host = null; // the star one is at or flies to
   let withLines = true;
   let motion = null; // called for each picture until it returns false
-  let box, middle, words, panel, tools, colours;
+  let box, middle, words, panel, tools, choice, colours;
 
   const direct = (star) => angles(minus(star.at, cam));
   const limit = () => 7.1 + 4.4 * Math.log10(WIDE / fov);
@@ -205,7 +240,11 @@ async function begin() {
     words = spot("intro");
     panel = spot("finder");
     tools = spot("tools");
+    choice = spot("art");
     box = { w: all.width, h: all.height, free };
+    // Beside the free part a picture is only a shade, so that one can read the words there.
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    room.value.set(free.x - 24, box.h - free.y - free.h + 40, free.x + free.w + 84, box.h - free.y - 50).multiplyScalar(ratio);
     middle = { x: free.x + free.w / 2, y: free.y + free.h / 2 + 12 };
     const fine = Math.min(devicePixelRatio || 1, 2);
     renderer.setPixelRatio(fine);
@@ -230,7 +269,8 @@ async function begin() {
     asked = 0;
     if (motion && !motion(at)) motion = null;
     draw(at);
-    if (motion || (mode === "star" && !still.matches) || at - since < FADE_MS) ask();
+    const fading = [...pictures.values()].some((mesh) => mesh.fading);
+    if (motion || fading || (mode === "star" && !still.matches) || at - since < FADE_MS) ask();
   }
 
   function draw(at) {
@@ -263,6 +303,7 @@ async function begin() {
     }
     near.visible = shown > 0;
     dots.material.uniforms.uHidden.value = shown > 0.6 ? host.i : -1;
+    choose(at);
     renderer.render(scene, camera);
     write(at);
   }
@@ -276,13 +317,20 @@ async function begin() {
   }
 
   function label(text, x, y, size, colour, align = "center") {
+    pen.save();
     pen.font = `500 ${size}px "Be Vietnam Pro", system-ui, sans-serif`;
     pen.textAlign = align;
+    // Dark around it, as it may lie on a picture.
+    pen.strokeStyle = "rgba(4, 6, 12, .75)";
+    pen.lineWidth = 4;
+    pen.lineJoin = "round";
+    pen.strokeText(text, x, y);
     pen.fillStyle = colour;
     pen.fillText(text, x, y);
+    pen.restore();
   }
 
-  const underWords = (x, y) => [words, panel, tools].some((r) => r.w > 0 && x < r.x + r.w + 8 && x > r.x - 90 && y < r.y + r.h + 14 && y > r.y - 12);
+  const underWords = (x, y) => [words, panel, tools, choice].some((r) => r.w > 0 && x < r.x + r.w + 8 && x > r.x - 90 && y < r.y + r.h + 14 && y > r.y - 12);
   const magnitude = (star) => {
     const d = length(minus(star.at, cam));
     return star.far ? star.mag + 5 * Math.log10(d / star.far) : length(cam) > 6 ? 99 : star.mag;
@@ -304,7 +352,22 @@ async function begin() {
     return best;
   }
 
-  /** Its figure, only above the hills. */
+  /** Which picture is there. The one before goes while the new one comes. */
+  function choose(at) {
+    const next = pointed();
+    if (next !== focus) [focus, since] = [next, at];
+    const shown = focus && pictureOf(drawn(focus).key);
+    const step = still.matches ? 1 : 1 / 16;
+    for (const mesh of pictures.values()) {
+      const alpha = mesh.material.uniforms.uAlpha;
+      const goal = mesh === shown && mesh.came ? 1 : 0;
+      alpha.value = clamp(alpha.value + Math.sign(goal - alpha.value) * step, 0, 1);
+      mesh.fading = alpha.value !== goal;
+      mesh.visible = alpha.value > 0;
+    }
+  }
+
+  /** Its lines, only above the hills. */
   function paint(f, alpha) {
     const [s, c] = [Math.sin(view.az * RAD), Math.cos(view.az * RAD)];
     const [high, flat] = [Math.sin(view.alt * RAD), Math.cos(view.alt * RAD)];
@@ -331,28 +394,15 @@ async function begin() {
     pen.globalAlpha = alpha;
     pen.lineJoin = pen.lineCap = "round";
     pen.beginPath();
-    trace(f.inside, (i) => i % 3 === 0);
-    pen.fillStyle = red ? "rgba(120, 12, 6, .3)" : "rgba(48, 84, 190, .3)";
-    pen.fill();
-    pen.beginPath();
-    for (const line of f.outline) trace(line, (i) => i === 0);
-    pen.strokeStyle = red ? "rgba(255, 90, 74, .16)" : "rgba(90, 140, 255, .18)";
-    pen.lineWidth = 6;
-    pen.stroke();
-    pen.strokeStyle = red ? "#a8352b" : "#5f8ff5";
-    pen.lineWidth = 1.6;
-    pen.stroke();
-    pen.beginPath();
-    trace(f.lines, (i) => i % 2 === 0);
+    trace(drawn(f).lines, (i) => i % 2 === 0);
     pen.strokeStyle = red ? "#ff5a4a" : "#b9d0ff";
+    pen.lineWidth = 1.4;
     pen.stroke();
     pen.restore();
   }
 
   function write(at) {
     pen.clearRect(0, 0, box.w, box.h);
-    const next = pointed();
-    if (next !== focus) [focus, since] = [next, at];
     if (focus) paint(focus, still.matches ? 1 : clamp((at - since) / FADE_MS, 0, 1));
     // On a narrow screen the words are above: there the figure fades, so that one can read them.
     if (focus && words.w > 0 && words.y + words.h <= box.free.y + 1) {
@@ -381,6 +431,17 @@ async function begin() {
         if (p && !underWords(...p)) label(DIRECTIONS[i], p[0], p[1] + 30, 14, shared.uRed.value ? colours.quiet : "#8fd6a4");
       }
     }
+    const title = (f, name, at, colour) => {
+      const p = !buried(at) && spot(at);
+      if (!p || p[0] < 40 || p[0] > box.w - 40 || p[1] < 20 || p[1] > box.h || underWords(...p)) return;
+      pen.font = `500 13px "Be Vietnam Pro", system-ui, sans-serif`;
+      const w = pen.measureText(name).width;
+      if (!free(p[0] - w / 2, p[1], w)) return;
+      pen.globalAlpha = 0.85;
+      label(name, ...p, 13, colour);
+      pen.globalAlpha = 1;
+    };
+    if (focus) title(focus, drawn(focus).name, eastern && focus.eastern ? middleOf(focus.eastern.key) : focus.at, colours.text);
     const faintest = mode === "flight" ? 1.2 : 2.1 + 5.5 * Math.log10(WIDE / fov);
     const candidates = known()
       .map((s) => ({ s, m: s === target || s === sun ? -50 : magnitude(s) }))
@@ -400,15 +461,9 @@ async function begin() {
       if (!--left) break;
     }
     if (withLines && length(cam) < 1.5 && fov > 14) {
-      pen.globalAlpha = 0.85;
-      for (const f of figures.filter((f) => f.always || f === focus).sort((a, b) => (b === focus) - (a === focus))) {
-        const p = !buried(f.at) && spot(f.at);
-        if (!p || p[0] < 40 || p[0] > box.w - 40 || p[1] < 20 || p[1] > box.h || underWords(...p)) continue;
-        pen.font = `500 13px "Be Vietnam Pro", system-ui, sans-serif`;
-        const w = pen.measureText(f.name).width;
-        if (free(p[0] - w / 2, p[1], w)) label(f.name, p[0], p[1], 13, f === focus ? colours.text : shared.uRed.value ? colours.quiet : "#8296c8");
-      }
-      pen.globalAlpha = 1;
+      // A figure of the East lies over many of the old ones, whose names would only be in its way.
+      const under = (f) => eastern && focus?.eastern && f.eastern?.key === focus.eastern.key;
+      for (const f of figures) if (f.always && f !== focus && !under(f)) title(f, f.greek.name, f.at, shared.uRed.value ? colours.quiet : "#8296c8");
     }
     if (target && mode !== "flight") lead();
     if (mode === "earth") ruler();
@@ -494,6 +549,7 @@ async function begin() {
     }
     $("card").hidden = !$("name").textContent;
     $("fly").hidden = mode === "flight" || !target || target === host || target === sun || !target.far;
+    $("art").hidden = mode !== "earth" || !withLines;
     $("back").hidden = mode !== "star" || target === sun;
     $("home").hidden = mode !== "star";
     $("when").textContent = mode === "earth" ? clock : "Màu sao theo số đo. Bề mặt sao và Dải Ngân Hà là hình minh hoạ.";
@@ -510,16 +566,15 @@ async function begin() {
   }
 
   function zoom(by) {
-    fov = clamp(fov * by, NARROW, WIDE);
+    fov = clamp(fov * by, NARROW, eastern ? WIDEST : WIDE);
     tell();
     ask();
   }
 
   /** Turns to it as somebody would who follows the sentence, after a moment to read that. */
-  function turnTo(star, wait, then) {
+  function turnTo(star, wait, then, wide = Math.max(fov, 40)) {
     const from = { ...view, fov };
     const to = direct(star);
-    const wide = Math.max(fov, 40);
     const [az, alt] = [wrap(to.az - from.az), clamp(to.alt, lowest(), 89) - from.alt];
     const long = still.matches ? 1 : 700 + 13 * Math.hypot(az, alt);
     let start = 0;
@@ -601,6 +656,12 @@ async function begin() {
     };
   }
 
+  const middleOf = (key) => turned(...art.pictures[key].slice(0, 3));
+  const nearness = (v) => {
+    const { az, alt } = angles(v);
+    return Math.abs(wrap(az - view.az)) + (alt < 25 ? 400 : 0);
+  };
+
   function explore(on) {
     if (hero.classList.contains("exploring") === on) return;
     hero.classList.toggle("exploring", on);
@@ -679,7 +740,7 @@ async function begin() {
   function glide(by) {
     if (mode === "flight") return;
     const from = fov;
-    const to = clamp(fov * by, NARROW, WIDE);
+    const to = clamp(fov * by, NARROW, eastern ? WIDEST : WIDE);
     let start = 0;
     motion = (at) => {
       start ||= at;
@@ -694,7 +755,19 @@ async function begin() {
   $("full").addEventListener("click", () => explore(!hero.classList.contains("exploring")));
   $("lines").addEventListener("click", () => {
     withLines = !withLines;
+    $("art").hidden = !withLines;
     $("lines").setAttribute("aria-pressed", String(withLines));
+    ask();
+  });
+  for (const button of $("art").children) button.addEventListener("click", () => {
+    eastern = button.value === "asia";
+    for (const b of $("art").children) b.setAttribute("aria-pressed", String(b === button));
+    // Its figures are large, so to the middle of one that stands high now.
+    if (eastern && mode === "earth") {
+      const all = [...new Set(figures.map((f) => f.eastern?.key).filter(Boolean))].map(middleOf);
+      const best = all.reduce((a, b) => (nearness(a) < nearness(b) ? a : b));
+      motion = turnTo({ at: best }, 0, null, WIDEST);
+    } else if (fov > WIDE) glide(WIDE / fov);
     ask();
   });
   $("fly").addEventListener("click", () => fly(target));

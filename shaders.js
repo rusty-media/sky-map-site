@@ -60,6 +60,17 @@ void main() { float d, shown; gl_Position = projectionMatrix * viewMatrix * vec4
   fragmentShader: `${RED} uniform float uAlpha; void main() { gl_FragColor = vec4(tint(vec3(.48, .6, .95)) * uAlpha, 1.); }`,
 };
 
+/** The figure of a constellation. Beside `uRoom` it is only a shade: left, bottom, right and top in pixels. */
+export const picture = {
+  vertexShader: `varying vec2 vAt; void main() { vAt = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position * 10., 1.); }`,
+  fragmentShader: `${RED} varying vec2 vAt; uniform sampler2D uPicture; uniform float uAlpha; uniform vec4 uRoom;
+void main() {
+  vec2 at = gl_FragCoord.xy, from = smoothstep(uRoom.xy - 50., uRoom.xy + 50., at), to = smoothstep(uRoom.zw + 50., uRoom.zw - 50., at);
+  vec4 c = texture2D(uPicture, vAt) * uAlpha * .88 * mix(.07, 1., from.x * from.y * to.x * to.y);
+  gl_FragColor = vec4(tint(c.rgb), c.a);
+}`,
+};
+
 /** Painted once into a picture: longitude and latitude of the galaxy. Its shape is right, its clouds are invented. */
 export const galaxy = {
   vertexShader: `varying vec2 vAt; void main() { vAt = uv; gl_Position = vec4(position.xy * 2., 0., 1.); }`,
